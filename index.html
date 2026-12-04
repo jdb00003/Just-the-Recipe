@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Find a baking recipe and go straight to the ingredients and directions.">
+<title>Just the Recipe</title>
+<style>
+  :root{color-scheme:light;--ink:#28211f;--soft:#62524e;--paper:#fffdfa;--line:#e7d9d3;--berry:#871d42;--blush:#faebee;--serif:Georgia,"Times New Roman",serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(175deg,#fbeef0 0,#fffaf6 390px);min-height:100vh;color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+  main{width:min(60rem,100% - 2rem);margin-inline:auto;padding:2rem 0 4rem}
+  .brand{display:inline-flex;align-items:center;gap:.55rem;color:var(--berry);font-weight:750;letter-spacing:.025em}
+  .brand-mark{width:1.75rem;height:1.75rem;display:grid;place-items:center;border-radius:50%;background:var(--berry);color:white;font-family:var(--serif)}
+  .search-panel{margin:3.5rem auto 2.25rem;max-width:43rem}
+  h1,h2,h3{font-family:var(--serif);line-height:1.12;font-weight:500;margin:0}
+  h1{font-size:clamp(2.35rem,6vw,4.35rem);letter-spacing:-.05em;margin-bottom:1.25rem}
+  h2{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em}
+  h3{font-size:1.65rem}
+  form{display:flex;gap:.65rem}
+  input,button{font:inherit}
+  input[type="search"]{min-width:0;flex:1;width:100%;padding:.9rem 1rem;border:1px solid #aa8b91;background:white;border-radius:.7rem;color:var(--ink)}
+  button{cursor:pointer;border:1px solid transparent;border-radius:.7rem;padding:.8rem 1.1rem;background:var(--berry);color:white;font-weight:650}
+  button:hover{background:#681331}
+  button:disabled{opacity:.72;cursor:wait}
+  :focus-visible{outline:3px solid #b73a62;outline-offset:3px}
+  .sources,.status{color:var(--soft);font-size:.92rem;margin:.7rem 0}
+  .status:empty{display:none}
+  .examples{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:1.15rem}
+  .examples button,.print{background:#fffdfa;border-color:#ddbcc5;color:#74203c;padding:.38rem .72rem;font-size:.875rem}
+  .examples button:hover,.print:hover{background:#f8e1e7}
+  article{background:var(--paper);border:1px solid var(--line);border-radius:1rem;overflow:hidden;box-shadow:0 10px 35px #5f30260b}
+  .recipe-head{padding:clamp(1.15rem,4vw,2.1rem);border-bottom:1px solid var(--line)}
+  .recipe-head p{margin:.65rem 0 0;color:var(--soft)}
+  a{color:#7e1b3b;text-underline-offset:.2em}
+  .credit,.search-links{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem 1rem;margin-top:.85rem}
+  .columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+  .columns section{padding:clamp(1.15rem,4vw,2rem)}
+  .columns section:first-child{background:#fdf5f4;border-right:1px solid var(--line)}
+  .ingredients{list-style:none;padding:0;margin:1rem 0 0}
+  .ingredients label{display:flex;gap:.6rem;align-items:baseline;padding:.45rem 0;cursor:pointer}
+  .ingredients input{accent-color:var(--berry);flex:none}
+  .ingredients input:checked+span{text-decoration:line-through;color:var(--soft)}
+  .directions ol{padding-left:1.35rem;margin:.9rem 0 0}
+  .directions li{padding-left:.3rem;margin-bottom:.75rem}
+  .directions li::marker{color:var(--berry);font-weight:750}
+  .directions h4{margin:1rem 0 .3rem}
+  @media(max-width:650px){.search-panel{margin-top:2.3rem}.columns{display:block}.columns section:first-child{border-right:0;border-bottom:1px solid var(--line)}}
+  @media(max-width:400px){form{flex-direction:column}}
+  @media print{body{background:white}main{width:auto;padding:0}.brand,.search-panel,.status,.print,.search-links{display:none}article{border:0;box-shadow:none}.columns{grid-template-columns:2fr 3fr}.columns section:first-child{background:white}li{break-inside:avoid}}
+</style>
+<main>
+  <div class="brand"><span class="brand-mark" aria-hidden="true">J</span> Just the Recipe</div>
+  <section class="search-panel" aria-labelledby="question">
+    <h1 id="question">What do you want to bake?</h1>
+    <form id="search">
+      <input id="query" type="search" maxlength="100" required aria-label="What do you want to bake?" placeholder="Chocolate snowflake cookies">
+      <button id="submit">Find recipe</button>
+    </form>
+    <p class="sources">Sally’s Baking · Preppy Kitchen · The Loopy Whisk</p>
+    <div class="examples" aria-label="Example searches">
+      <button type="button">Chocolate snowflake cookies</button>
+      <button type="button">Lemon bars</button>
+      <button type="button">Gluten-free cinnamon rolls</button>
+    </div>
+  </section>
+  <p id="status" class="status" role="status"></p>
+  <div id="result" aria-busy="false"></div>
+</main>
+<script>
+  const form = document.querySelector('#search');
+  const input = document.querySelector('#query');
+  const button = document.querySelector('#submit');
+  const status = document.querySelector('#status');
+  const result = document.querySelector('#result');
+  const sourceLinks = [
+    ['Sally’s Baking', 'sallysbakingaddiction.com'],
+    ['Preppy Kitchen', 'preppykitchen.com'],
+    ['The Loopy Whisk', 'theloopywhisk.com']
+  ];
+  let active;
+
+  function element(tag, text, parent, className) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function duration(value) {
+    const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value);
+    if (!match) return '';
+    return match.slice(1).map((amount, i) => Number(amount) ? amount + [' d', ' hr', ' min', ' sec'][i] : '').filter(Boolean).join(' ');
+  }
+
+  function showSteps(steps, parent) {
+    let list;
+    for (const step of steps) {
+      if (typeof step === 'string') {
+        if (!list) list = element('ol', '', parent);
+        element('li', step, list);
+      } else {
+        if (step.title) element('h4', step.title, parent);
+        showSteps(step.items, parent);
+        list = null;
+      }
+    }
+  }
+
+  function showRecipe(recipe) {
+    const card = element('article', '', result);
+    const head = element('header', '', card, 'recipe-head');
+    element('h2', recipe.name, head);
+    const times = [['Prep',recipe.prep],['Cook',recipe.cook],['Total',recipe.total]].filter(([,value]) => duration(value))
+      .map(([label,value]) => label + ' ' + duration(value));
+    if (recipe.yield) times.push('Yield ' + recipe.yield);
+    if (times.length) element('p', times.join(' · '), head);
+    const actions = element('div', '', head, 'credit');
+    const original = element('a', 'Original recipe on ' + recipe.source, actions);
+    original.href = recipe.url;
+    original.target = '_blank';
+    original.rel = 'noopener noreferrer';
+    const print = element('button', 'Print recipe', actions, 'print');
+    print.addEventListener('click', () => window.print());
+    const columns = element('div', '', card, 'columns');
+    const ingredients = element('section', '', columns);
+    element('h3','Ingredients', ingredients);
+    const list = element('ul','', ingredients,'ingredients');
+    for (const ingredient of recipe.ingredients) {
+      const label = element('label', '', element('li', '', list));
+      element('input', '', label).type = 'checkbox';
+      element('span', ingredient, label);
+    }
+    const directions = element('section', '', columns, 'directions');
+    element('h3', 'Directions', directions);
+    showSteps(recipe.instructions, directions);
+  }
+
+  function showSearchLinks(query) {
+    const links = element('div', '', result, 'search-links');
+    for (const [name, host] of sourceLinks) {
+      const link = element('a', 'Search ' + name, links);
+      link.href = 'https://' + host + '/?s=' + encodeURIComponent(query);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+  }
+
+  async function runSearch(query) {
+    active?.abort();
+    const controller = new AbortController();
+    active = controller;
+    result.replaceChildren();
+    result.setAttribute('aria-busy','true');
+    button.disabled = true;
+    status.textContent = 'Checking the recipe sites in order…';
+    try {
+      const response = await fetch('/api/search?q=' + encodeURIComponent(query), {signal:controller.signal});
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(data.error || 'The search could not finish.');
+      if (data.recipe) {
+        status.textContent = data.matchedQuery === query ? '' : 'Close match for “' + query + '.”';
+        const foundAt = sourceLinks.findIndex(([name]) => name === data.recipe.source);
+        const missed = data.unavailable.filter(name => sourceLinks.findIndex(([source]) => source === name) < foundAt);
+        if (missed.length) status.textContent = [status.textContent, 'Could not fully check ' + missed.join(', ') + '.'].filter(Boolean).join(' ');
+        showRecipe(data.recipe);
+      } else {
+        status.textContent = data.unavailable.length
+          ? 'No recipe card found. Could not fully check ' + data.unavailable.join(', ') + '.'
+          : 'No matching recipe found. Try a shorter name or search the sites directly.';
+        showSearchLinks(query);
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      status.textContent = error.message === 'Enter a recipe name up to 100 characters.' ? error.message : 'The search could not finish. Try again or search the sites directly.';
+      showSearchLinks(query);
+    } finally {
+      if (active === controller) {
+        button.disabled = false;
+        result.setAttribute('aria-busy','false');
+      }
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const query = input.value.trim();
+    if (query) runSearch(query);
+  });
+  document.querySelectorAll('.examples button').forEach(example => example.addEventListener('click', () => {
+    input.value = example.textContent;
+    runSearch(input.value);
+  }));
+</script>
+</html>
