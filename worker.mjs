@@ -1,10 +1,18 @@
-import page from './page.generated.mjs';
+import template from './page.generated.mjs';
 
 const sources = [
-  {name: 'Sally’s Baking', host: 'sallysbakingaddiction.com', label: 'Sally’s'},
-  {name: 'Preppy Kitchen', host: 'preppykitchen.com', label: 'Preppy Kitchen'},
-  {name: 'The Loopy Whisk', host: 'theloopywhisk.com', label: 'The Loopy Whisk'}
+  {name: 'Sally’s Baking', host: 'sallysbakingaddiction.com'},
+  {name: 'Preppy Kitchen', host: 'preppykitchen.com'},
+  {name: 'The Loopy Whisk', host: 'theloopywhisk.com'},
+  {name: 'Budget Bytes', host: 'www.budgetbytes.com'}
 ];
+const page = template.replace('__RECIPE_SOURCES__', JSON.stringify(sources));
+
+function prioritizedSources(order) {
+  const byHost = new Map(sources.map(source => [source.host, source]));
+  const requested = new Set((order ?? '').split(','));
+  return [...new Set([...requested, ...byHost.keys()])].filter(host => byHost.has(host)).map(host => byHost.get(host));
+}
 
 const entities = {amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ', frac12:'½', frac14:'¼', frac34:'¾', ndash:'–', mdash:'—', rsquo:'’', lsquo:'‘', rdquo:'”', ldquo:'“', deg:'°'};
 
@@ -19,7 +27,8 @@ function clean(value) {
 function trusted(value, host) {
   try {
     const url = new URL(value, 'https://' + host);
-    if (url.protocol !== 'https:' || url.username || url.password || url.port || ![host, 'www.' + host].includes(url.hostname)) return null;
+    const bareHost = host.replace(/^www\./, '');
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || ![bareHost, 'www.' + bareHost].includes(url.hostname)) return null;
     url.search = '';
     url.hash = '';
     return url.href;
@@ -143,7 +152,7 @@ async function findAt(source, query, state) {
   return null;
 }
 
-async function recipeSearch(query) {
+async function recipeSearch(query, orderedSources) {
   const state = {unavailable:new Set()};
   let recipe;
   let matchedQuery = query;
@@ -152,7 +161,7 @@ async function recipeSearch(query) {
     alternatives.push(query.replace(/snowflake/gi, 'crinkle'));
   }
   for (const term of alternatives) {
-    for (const source of sources) {
+    for (const source of orderedSources) {
       recipe = await findAt(source, term, state);
       if (recipe) {
         matchedQuery = term;
@@ -177,6 +186,6 @@ export default {
     if (url.pathname !== '/api/search') return new Response('Not found', {status:404});
     const query = (url.searchParams.get('q') ?? '').trim();
     if (!query || query.length > 100 || !words(query).length) return json({error:'Enter a recipe name up to 100 characters.'}, 400);
-    return json(await recipeSearch(query));
+    return json(await recipeSearch(query, prioritizedSources(url.searchParams.get('order'))));
   }
 };

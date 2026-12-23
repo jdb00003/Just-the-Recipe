@@ -25,6 +25,15 @@
   :focus-visible{outline:3px solid #b73a62;outline-offset:3px}
   .sources,.status{color:var(--soft);font-size:.92rem;margin:.7rem 0}
   .status:empty{display:none}
+  .source-settings{margin-top:.65rem}
+  .source-settings summary{cursor:pointer;color:var(--berry);width:fit-content}
+  .source-order{padding-left:1.6rem;margin:.75rem 0;max-width:26rem}
+  .source-order li{padding:.2rem 0}
+  .source-row{display:flex;align-items:center;gap:.35rem}
+  .source-row span{flex:1}
+  .source-settings button{background:var(--paper);border-color:#ddbcc5;color:var(--berry);min-height:2.75rem;padding:.35rem .6rem;font-size:.875rem}
+  .source-settings button:hover{background:var(--blush)}
+  .source-settings button[aria-disabled="true"]{opacity:.45;cursor:default}
   .examples{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:1.15rem}
   .examples button,.print{background:#fffdfa;border-color:#ddbcc5;color:#74203c;padding:.38rem .72rem;font-size:.875rem}
   .examples button:hover,.print:hover{background:#f8e1e7}
@@ -56,7 +65,12 @@
       <input id="query" type="search" maxlength="100" required aria-label="What do you want to bake?" placeholder="Chocolate snowflake cookies">
       <button id="submit">Find recipe</button>
     </form>
-    <p class="sources">Sally’s Baking · Preppy Kitchen · The Loopy Whisk</p>
+    <p id="sources" class="sources" aria-live="polite"></p>
+    <details class="source-settings">
+      <summary>Change search order</summary>
+      <ol id="source-order" class="source-order" aria-label="Recipe sites in search order"></ol>
+      <button type="button" id="reset-order">Reset to default</button>
+    </details>
     <div class="examples" aria-label="Example searches">
       <button type="button">Chocolate snowflake cookies</button>
       <button type="button">Lemon bars</button>
@@ -66,17 +80,18 @@
   <p id="status" class="status" role="status"></p>
   <div id="result" aria-busy="false"></div>
 </main>
+<script id="recipe-sources" type="application/json">__RECIPE_SOURCES__</script>
 <script>
   const form = document.querySelector('#search');
   const input = document.querySelector('#query');
   const button = document.querySelector('#submit');
   const status = document.querySelector('#status');
   const result = document.querySelector('#result');
-  const sourceLinks = [
-    ['Sally’s Baking', 'sallysbakingaddiction.com'],
-    ['Preppy Kitchen', 'preppykitchen.com'],
-    ['The Loopy Whisk', 'theloopywhisk.com']
-  ];
+  const defaults = JSON.parse(document.querySelector('#recipe-sources').textContent);
+  const sourceSummary = document.querySelector('#sources');
+  const orderList = document.querySelector('#source-order');
+  const storageKey = 'just-the-recipe.source-order';
+  let sourceLinks = loadOrder();
   let active;
 
   function element(tag, text, parent, className) {
@@ -85,6 +100,45 @@
     if (className) node.className = className;
     if (parent) parent.append(node);
     return node;
+  }
+
+  function loadOrder() {
+    try {
+      const hosts = JSON.parse(localStorage.getItem(storageKey));
+      if (Array.isArray(hosts)) {
+        return [...new Set([...hosts, ...defaults.map(source => source.host)])]
+          .map(host => defaults.find(source => source.host === host)).filter(Boolean);
+      }
+    } catch {}
+    return [...defaults];
+  }
+
+  function saveOrder() {
+    try { localStorage.setItem(storageKey, JSON.stringify(sourceLinks.map(source => source.host))); } catch {}
+  }
+
+  function showOrder(focusedHost, focusedMove) {
+    sourceSummary.textContent = sourceLinks.map(source => source.name).join(' · ');
+    orderList.replaceChildren();
+    sourceLinks.forEach(({name, host}, index) => {
+      const row = element('div', '', element('li', '', orderList), 'source-row');
+      element('span', name, row);
+      for (const [label, offset] of [['Up', -1], ['Down', 1]]) {
+        const move = element('button', label, row);
+        move.type = 'button';
+        move.setAttribute('aria-label', 'Move ' + name + ' ' + label.toLowerCase());
+        const next = index + offset;
+        const blocked = next < 0 || next >= sourceLinks.length;
+        move.setAttribute('aria-disabled', String(blocked));
+        move.addEventListener('click', () => {
+          if (blocked) return;
+          [sourceLinks[index], sourceLinks[next]] = [sourceLinks[next], sourceLinks[index]];
+          saveOrder();
+          showOrder(host, label);
+        });
+        if (focusedHost === host && focusedMove === label) move.focus();
+      }
+    });
   }
 
   function duration(value) {
@@ -136,9 +190,9 @@
     showSteps(recipe.instructions, directions);
   }
 
-  function showSearchLinks(query) {
+  function showSearchLinks(query, orderedSources) {
     const links = element('div', '', result, 'search-links');
-    for (const [name, host] of sourceLinks) {
+    for (const {name, host} of orderedSources) {
       const link = element('a', 'Search ' + name, links);
       link.href = 'https://' + host + '/?s=' + encodeURIComponent(query);
       link.target = '_blank';
@@ -147,6 +201,7 @@
   }
 
   async function runSearch(query) {
+    const orderedSources = [...sourceLinks];
     active?.abort();
     const controller = new AbortController();
     active = controller;
@@ -155,26 +210,27 @@
     button.disabled = true;
     status.textContent = 'Checking the recipe sites in order…';
     try {
-      const response = await fetch('/api/search?q=' + encodeURIComponent(query), {signal:controller.signal});
+      const params = new URLSearchParams({q:query, order:orderedSources.map(source => source.host).join(',')});
+      const response = await fetch('/api/search?' + params, {signal:controller.signal});
       const data = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) throw new Error(data.error || 'The search could not finish.');
       if (data.recipe) {
         status.textContent = data.matchedQuery === query ? '' : 'Close match for “' + query + '.”';
-        const foundAt = sourceLinks.findIndex(([name]) => name === data.recipe.source);
-        const missed = data.unavailable.filter(name => sourceLinks.findIndex(([source]) => source === name) < foundAt);
+        const foundAt = orderedSources.findIndex(source => source.name === data.recipe.source);
+        const missed = orderedSources.slice(0, foundAt).map(source => source.name).filter(name => data.unavailable.includes(name));
         if (missed.length) status.textContent = [status.textContent, 'Could not fully check ' + missed.join(', ') + '.'].filter(Boolean).join(' ');
         showRecipe(data.recipe);
       } else {
         status.textContent = data.unavailable.length
           ? 'No recipe card found. Could not fully check ' + data.unavailable.join(', ') + '.'
           : 'No matching recipe found. Try a shorter name or search the sites directly.';
-        showSearchLinks(query);
+        showSearchLinks(query, orderedSources);
       }
     } catch (error) {
       if (controller.signal.aborted) return;
       status.textContent = error.message === 'Enter a recipe name up to 100 characters.' ? error.message : 'The search could not finish. Try again or search the sites directly.';
-      showSearchLinks(query);
+      showSearchLinks(query, orderedSources);
     } finally {
       if (active === controller) {
         button.disabled = false;
@@ -182,6 +238,13 @@
       }
     }
   }
+
+  showOrder();
+  document.querySelector('#reset-order').addEventListener('click', () => {
+    sourceLinks = [...defaults];
+    saveOrder();
+    showOrder();
+  });
 
   form.addEventListener('submit', event => {
     event.preventDefault();

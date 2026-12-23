@@ -16,6 +16,8 @@ Render's free service sleeps after 15 minutes of inactivity, so the next visit c
 
 The app requires Node.js 22 or newer and internet access. It uses no npm dependencies or API keys.
 
-Type what you want to bake. The finder checks Sally’s Baking, Preppy Kitchen, and The Loopy Whisk in that order. The first matching recipe card shows ingredients, directions, times and yield when available, and a link to the original. If automatic lookup fails, the app offers links to search the publishers directly.
+Type what you want to make. The default order is Sally’s Baking, Preppy Kitchen, The Loopy Whisk, then Budget Bytes. Open **Change search order** and use **Up** or **Down** to set your order. The browser saves it for future searches on that device. **Reset to default** restores the original order.
+
+The first matching recipe card shows ingredients, directions, times and yield when available, and a link to the original. If automatic lookup fails, the app offers links to search the publishers directly.
 
 For gluten-free or dairy-free recipes, include the dietary terms in your search and check the ingredients and original recipe notes before baking.
