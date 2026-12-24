@@ -4,7 +4,8 @@ const sources = [
   {name: 'Sally’s Baking', host: 'sallysbakingaddiction.com'},
   {name: 'Preppy Kitchen', host: 'preppykitchen.com'},
   {name: 'The Loopy Whisk', host: 'theloopywhisk.com'},
-  {name: 'Budget Bytes', host: 'www.budgetbytes.com'}
+  {name: 'Budget Bytes', host: 'www.budgetbytes.com'},
+  {name: 'Kroll’s Korner', host: 'krollskorner.com'}
 ];
 const page = template.replace('__RECIPE_SOURCES__', JSON.stringify(sources));
 

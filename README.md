@@ -16,7 +16,7 @@ Render's free service sleeps after 15 minutes of inactivity, so the next visit c
 
 The app requires Node.js 22 or newer and internet access. It uses no npm dependencies or API keys.
 
-Type what you want to make. The default order is Sally’s Baking, Preppy Kitchen, The Loopy Whisk, then Budget Bytes. Open **Change search order** and use **Up** or **Down** to set your order. The browser saves it for future searches on that device. **Reset to default** restores the original order.
+Type what you want to make. The default order is Sally’s Baking, Preppy Kitchen, The Loopy Whisk, Budget Bytes, then Kroll’s Korner. Open **Change search order** and use **Up** or **Down** to set your order. The browser saves it for future searches on that device. **Reset to default** restores the default order.
 
 The first matching recipe card shows ingredients, directions, times and yield when available, and a link to the original. If automatic lookup fails, the app offers links to search the publishers directly.
 
